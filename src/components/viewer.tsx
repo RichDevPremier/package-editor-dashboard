@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useMemo } from "react";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls, useGLTF } from "@react-three/drei";
 import * as THREE from "three";
@@ -15,10 +15,19 @@ interface ModelProps {
   url: string;
   onMeshClick: (meshName: string) => void;
   materialProperties: MaterialProperties;
+  textureUrl?: string | null;
 }
 
-function Model({ url, onMeshClick, materialProperties }: ModelProps) {
+function Model({ url, onMeshClick, materialProperties, textureUrl }: ModelProps) {
   const { scene } = useGLTF(url);
+
+  const texture = useMemo(() => {
+    if (!textureUrl) return null;
+    const tex = new THREE.TextureLoader().load(textureUrl);
+    tex.flipY = false;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }, [textureUrl]);
 
   useEffect(() => {
     scene.traverse((child) => {
@@ -28,10 +37,11 @@ function Model({ url, onMeshClick, materialProperties }: ModelProps) {
         material.color = new THREE.Color(materialProperties.color);
         material.metalness = materialProperties.metallic;
         material.roughness = materialProperties.roughness;
+        material.map = texture;
         material.needsUpdate = true;
       }
     });
-  }, [scene, materialProperties]);
+  }, [scene, materialProperties, texture]);
 
   return (
     <primitive
@@ -50,12 +60,14 @@ interface ViewerProps {
   modelUrl: string;
   onMeshClick: (meshName: string) => void;
   materialProperties: MaterialProperties;
+  textureUrl?: string | null;
 }
 
 export default function Viewer({
   modelUrl,
   onMeshClick,
   materialProperties,
+  textureUrl,
 }: ViewerProps) {
   return (
     <Canvas camera={{ position: [0, 0, 5], fov: 50 }}>
@@ -66,6 +78,7 @@ export default function Viewer({
           url={modelUrl}
           onMeshClick={onMeshClick}
           materialProperties={materialProperties}
+          textureUrl={textureUrl}
         />
       </Suspense>
       <OrbitControls />

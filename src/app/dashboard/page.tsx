@@ -1,123 +1,172 @@
 "use client";
 
-import { useEffect, useState } from 'react';
-import { api } from '@/lib/api';
-import { toast } from 'sonner';
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { api } from "@/lib/api";
+import { toast } from "sonner";
+import { Product, ProductStatus } from "@/lib/types";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  Package,
+  CheckCircle2,
+  Clock,
+  Archive,
+  ArrowRight,
+  Plus,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
 
-// Define types for the dashboard data
-type Stats = {
-  totalModels: number;
-  activeConfigurations: number;
-  pendingApprovals: number;
-};
-
-type RecentActivity = {
-  action: string;
-  modelName: string;
-  user: string;
-  dateTime: string;
-};
-
-const StatsCard = ({ title, value, isPrimary = false }: { title: string; value: number; isPrimary?: boolean }) => (
-  <div className="flex min-w-[158px] flex-1 flex-col gap-2 rounded-xl p-6 bg-[#111722] border border-white/10">
-    <p className="text-white text-base font-medium leading-normal">{title}</p>
-    <p className={`${isPrimary ? 'text-primary' : 'text-white'} tracking-tight text-4xl font-bold leading-tight`}>{value}</p>
-  </div>
-);
-
-const QuickActionCard = ({ title, description, icon, link, linkText }: { title: string; description: string; icon: string; link: string; linkText: string; }) => (
-  <a className="group flex flex-col justify-between p-6 rounded-xl bg-[#111722] border border-white/10 hover:border-primary transition-colors" href={link}>
-    <div>
-      <div className="bg-primary/20 rounded-lg size-12 flex items-center justify-center mb-4">
-        <span className="material-symbols-outlined text-primary text-3xl">{icon}</span>
+function StatCard({
+  icon,
+  label,
+  value,
+  color,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: number;
+  color: string;
+}) {
+  return (
+    <div className="bg-card rounded-lg border border-border p-5 shadow-sm">
+      <div className={cn("size-9 rounded-md flex items-center justify-center mb-3", color)}>
+        {icon}
       </div>
-      <h3 className="text-white text-lg font-bold">{title}</h3>
-      <p className="text-[#92a4c9] text-sm mt-1">{description}</p>
+      <p className="text-2xl font-bold text-foreground">{value}</p>
+      <p className="text-sm text-muted-foreground mt-0.5">{label}</p>
     </div>
-    <p className="text-primary text-sm font-bold mt-6 flex items-center gap-2">{linkText} <span className="material-symbols-outlined transition-transform group-hover:translate-x-1">arrow_forward</span></p>
-  </a>
-);
+  );
+}
 
 export default function DashboardHomePage() {
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [recentActivity, setRecentActivity] = useState<RecentActivity[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const data = await api.get('/dashboard');
-        setStats(data.stats);
-        setRecentActivity(data.recentActivity);
-      } catch (error) {
-        toast.error('Failed to fetch dashboard data.');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchData();
+    api.get("/products")
+      .then(setProducts)
+      .catch(() => toast.error("Failed to fetch dashboard data."))
+      .finally(() => setLoading(false));
   }, []);
 
-  if (loading) {
-    return <div className="text-white">Loading...</div>;
-  }
+  const published = products.filter((p) => p.status === ProductStatus.PUBLISHED).length;
+  const draft = products.filter((p) => p.status === ProductStatus.DRAFT).length;
+  const archived = products.filter((p) => p.status === ProductStatus.ARCHIVED).length;
+  const recent = [...products].slice(0, 5);
 
   return (
-    <>
-      <div className="flex flex-wrap justify-between gap-3">
-        <p className="text-white text-4xl font-black leading-tight tracking-[-0.033em] min-w-72">Welcome back, John!</p>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-8">
-        <StatsCard title="Total 3D Models" value={stats?.totalModels ?? 0} />
-        <StatsCard title="Active Configurations" value={stats?.activeConfigurations ?? 0} />
-        <StatsCard title="Pending Approvals" value={stats?.pendingApprovals ?? 0} isPrimary />
-      </div>
-
-      <h2 className="text-white text-[22px] font-bold leading-tight tracking-[-0.015em] mt-12 mb-4">Quick Actions</h2>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <QuickActionCard
-          title="Manage 3D Models"
-          description="Browse, edit, and organize all existing 3D models in the library."
-          icon="view_in_ar"
-          link="/products"
-          linkText="Go to Models"
-        />
-        <QuickActionCard
-          title="Add New 3D Model"
-          description="Upload and configure a new 3D model to add to the product configurator."
-          icon="add_box"
-          link="/products/new"
-          linkText="Add Model"
-        />
-      </div>
-
-      <h2 className="text-white text-[22px] font-bold leading-tight tracking-[-0.015em] mt-12 mb-4">Recent Activity</h2>
-      <div className="bg-[#111722] rounded-xl border border-white/10 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead className="border-b border-white/10">
-              <tr>
-                <th className="p-4 text-sm font-semibold text-white/70">Action</th>
-                <th className="p-4 text-sm font-semibold text-white/70">Model Name</th>
-                <th className="p-4 text-sm font-semibold text-white/70">User</th>
-                <th className="p-4 text-sm font-semibold text-white/70">Date/Time</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recentActivity.map((activity, index) => (
-                <tr key={index} className="border-b border-white/10 last:border-b-0">
-                  <td className="p-4 text-white/90 text-sm">{activity.action}</td>
-                  <td className="p-4 text-white/90 text-sm font-medium">{activity.modelName}</td>
-                  <td className="p-4 text-white/70 text-sm">{activity.user}</td>
-                  <td className="p-4 text-white/70 text-sm">{activity.dateTime}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-xl font-semibold text-foreground">Dashboard</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Overview of your 3D product catalog
+          </p>
         </div>
+        <Button
+          asChild
+          size="sm"
+          className="bg-[var(--primary)] hover:bg-[#006e52] text-white"
+        >
+          <Link href="/products/new">
+            <Plus size={14} className="mr-1.5" />
+            Add product
+          </Link>
+        </Button>
       </div>
-    </>
+
+      {/* Stats */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {loading ? (
+          Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="bg-card rounded-lg border border-border p-5">
+              <Skeleton className="size-9 rounded-md mb-3" />
+              <Skeleton className="h-7 w-16 mb-1" />
+              <Skeleton className="h-4 w-24" />
+            </div>
+          ))
+        ) : (
+          <>
+            <StatCard icon={<Package size={18} className="text-blue-600" />} label="Total Products" value={products.length} color="bg-blue-50" />
+            <StatCard icon={<CheckCircle2 size={18} className="text-emerald-600" />} label="Published" value={published} color="bg-emerald-50" />
+            <StatCard icon={<Clock size={18} className="text-amber-600" />} label="Draft" value={draft} color="bg-amber-50" />
+            <StatCard icon={<Archive size={18} className="text-gray-500" />} label="Archived" value={archived} color="bg-gray-100" />
+          </>
+        )}
+      </div>
+
+      {/* Recent products */}
+      <div className="bg-card rounded-lg border border-border shadow-sm">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+          <h2 className="text-sm font-semibold text-foreground">Recent Products</h2>
+          <Button variant="ghost" size="sm" asChild className="text-[var(--primary)] hover:text-[var(--primary)] text-xs">
+            <Link href="/products">
+              View all <ArrowRight size={12} className="ml-1" />
+            </Link>
+          </Button>
+        </div>
+
+        {loading ? (
+          <div className="p-4 space-y-3">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-3">
+                <Skeleton className="size-8 rounded-md" />
+                <div className="flex-1 space-y-1">
+                  <Skeleton className="h-4 w-48" />
+                  <Skeleton className="h-3 w-24" />
+                </div>
+                <Skeleton className="h-5 w-16 rounded-full" />
+              </div>
+            ))}
+          </div>
+        ) : recent.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-12 text-muted-foreground gap-2">
+            <Package size={28} className="opacity-30" />
+            <p className="text-sm">No products yet</p>
+            <Button asChild size="sm" variant="outline" className="mt-1">
+              <Link href="/products/new">Add your first product</Link>
+            </Button>
+          </div>
+        ) : (
+          <div className="divide-y divide-border">
+            {recent.map((product) => (
+              <Link
+                key={product.id}
+                href={`/products/${product.id}`}
+                className="flex items-center gap-3 px-5 py-3 hover:bg-muted/20 transition-colors"
+              >
+                <div className="size-8 rounded-md border border-border bg-muted flex items-center justify-center overflow-hidden shrink-0">
+                  {product.thumbnailUrl ? (
+                    <img src={product.thumbnailUrl} alt={product.name} className="size-full object-cover" />
+                  ) : (
+                    <Package size={14} className="text-muted-foreground" />
+                  )}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-foreground truncate">{product.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {new Date(product.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                  </p>
+                </div>
+                <Badge
+                  className={cn(
+                    "text-xs shrink-0",
+                    product.status === ProductStatus.PUBLISHED && "bg-emerald-100 text-emerald-700 hover:bg-emerald-100",
+                    product.status === ProductStatus.DRAFT && "bg-amber-100 text-amber-700 hover:bg-amber-100",
+                    product.status === ProductStatus.ARCHIVED && "text-muted-foreground"
+                  )}
+                  variant="secondary"
+                >
+                  {product.status}
+                </Badge>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

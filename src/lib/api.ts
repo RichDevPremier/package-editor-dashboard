@@ -37,6 +37,11 @@ export const api = {
     return response.data;
   },
 
+  async patch(endpoint: string, body: any) {
+    const response = await axiosInstance.patch(endpoint, body);
+    return response.data;
+  },
+
   async delete(endpoint: string, body?: any) {
     const response = await axiosInstance.delete(endpoint, { data: body });
     return response.data;
@@ -49,5 +54,16 @@ export const api = {
       },
     });
     return response;
+  },
+
+  async uploadMultipart(endpoint: string, file: File) {
+    const formData = new FormData();
+    formData.append("file", file);
+    const response = await axiosInstance.post(endpoint, formData, {
+      headers: {
+        "Content-Type": "multipart/form-data",
+      },
+    });
+    return response.data;
   },
 };

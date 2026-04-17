@@ -1,29 +1,39 @@
 "use client";
 
-import { useAuth } from '@/contexts/auth-context';
-import { useRouter } from 'next/navigation';
-import { useEffect, ReactNode } from 'react';
+import { useAuth } from "@/contexts/auth-context";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, ReactNode } from "react";
+import { Loader2 } from "lucide-react";
 
-interface AuthGuardProps {
-  children: ReactNode;
-}
-
-export default function AuthGuard({ children }: AuthGuardProps) {
+export default function AuthGuard({ children }: { children: ReactNode }) {
   const { token } = useAuth();
   const router = useRouter();
+  // Wait one tick for token to hydrate from localStorage
+  const [checked, setChecked] = useState(false);
 
   useEffect(() => {
-    // Wait until the token has been checked from localStorage
-    if (token === null && localStorage.getItem('authToken') === null) {
-      router.replace('/login');
+    setChecked(true);
+    const stored =
+      typeof window !== "undefined"
+        ? localStorage.getItem("authToken")
+        : null;
+    if (!stored) {
+      router.replace("/login");
     }
-  }, [token, router]);
+  }, [router]);
 
-  if (token) {
-    return <>{children}</>;
+  // If we have a token, render immediately
+  if (token) return <>{children}</>;
+
+  // Still hydrating
+  if (!checked) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-background">
+        <Loader2 size={24} className="animate-spin text-muted-foreground" />
+      </div>
+    );
   }
 
-  // You can return a loader here while the token is being checked
-  return <div className="flex items-center justify-center min-h-screen">Loading...</div>;
+  // Checked, no token — redirect is happening, show nothing
+  return null;
 }
-

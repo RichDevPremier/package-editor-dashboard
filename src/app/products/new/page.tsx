@@ -1,161 +1,304 @@
 "use client";
 
-import { useState, useCallback } from "react";
-import { useDropzone } from "react-dropzone";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
+import { ProductType, DesignTemplate } from "@/lib/types";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  ArrowLeft,
+  Plus,
+  Box,
+  Image,
+  LayoutTemplate,
+  AlertCircle,
+  CheckCircle2,
+  ExternalLink,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import AppShell from "@/components/app-shell";
+
+const TYPE_OPTIONS = [
+  {
+    value: ProductType.TWO_D,
+    label: "2D Customizable",
+    icon: <Image size={28} />,
+    description:
+      "Flat design product — mug wrap, label, box print. Uses a flat template image with print areas.",
+  },
+  {
+    value: ProductType.THREE_D,
+    label: "3D Customizable",
+    icon: <Box size={28} />,
+    description:
+      "3D model product — cup, bottle, package. Uses a GLB/GLTF model with UV-mapped print areas.",
+  },
+];
 
 export default function NewProductPage() {
-  const [modelName, setModelName] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  const [isUploading, setIsUploading] = useState(false);
   const router = useRouter();
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [productType, setProductType] = useState<ProductType>(ProductType.TWO_D);
+  const [designTemplateId, setDesignTemplateId] = useState("");
+  const [saving, setSaving] = useState(false);
 
-  const onDrop = useCallback((acceptedFiles: File[]) => {
-    if (acceptedFiles.length > 0) {
-      setFile(acceptedFiles[0]);
-    }
+  const [templates, setTemplates] = useState<DesignTemplate[]>([]);
+  const [templatesLoading, setTemplatesLoading] = useState(true);
+
+  useEffect(() => {
+    api
+      .get("/design-templates")
+      .then((data) => setTemplates(data.filter((t: DesignTemplate) => t.isActive)))
+      .catch(() => toast.error("Failed to load design templates."))
+      .finally(() => setTemplatesLoading(false));
   }, []);
 
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    onDrop,
-    accept: {
-      "model/gltf-binary": [".glb"],
-      "model/gltf+json": [".gltf"],
-    },
-    maxFiles: 1,
-  });
+  const selectedTemplate = templates.find((t) => t.id === designTemplateId);
 
-  const handleUpload = async () => {
-    if (!file || !modelName) {
-      toast.error("Please provide a model name and a file.");
+  async function handleCreate() {
+    if (!name.trim()) {
+      toast.error("Product name is required.");
       return;
     }
-
-    setIsUploading(true);
-    try {
-      const { uploadUrl, fileUrl } = await api.post("/uploads/presigned-url", {
-        filename: file.name,
-        contentType: file.type,
-      });
-
-      await api.upload(uploadUrl, file);
-
-      await api.post("/products", {
-        name: modelName,
-        modelUrl: fileUrl,
-      });
-
-      toast.success("Model uploaded successfully!");
-      router.push("/products");
-    } catch (error) {
-      toast.error("Failed to upload model.");
-    } finally {
-      setIsUploading(false);
+    if (!designTemplateId) {
+      toast.error("A design template is required.");
+      return;
     }
-  };
+    setSaving(true);
+    try {
+      const product = await api.post("/products", {
+        name: name.trim(),
+        description,
+        productType,
+        designTemplateId,
+      });
+      toast.success("Product created!");
+      router.push(`/products/${product.id}`);
+    } catch (e: any) {
+      toast.error(e.message ?? "Failed to create product.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
-    <div className="flex w-full max-w-2xl flex-col gap-8 mx-auto">
-      <div className="flex flex-col items-center text-center">
-        <h1 className="text-slate-900 dark:text-white text-3xl sm:text-4xl font-bold tracking-tight">
-          Add New 3D Model
-        </h1>
-        <p className="mt-2 text-base text-slate-600 dark:text-slate-400">
-          Upload a .glb or .gltf file to create a new product configuration.
-        </p>
-      </div>
-      <div className="flex flex-col gap-6 rounded-xl bg-white dark:bg-slate-900/50 p-6 sm:p-8">
-        <div className="flex flex-col gap-6">
+    <AppShell>
+      <div className="max-w-xl space-y-6">
+        {/* Header */}
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" size="icon" asChild className="h-8 w-8">
+            <Link href="/products">
+              <ArrowLeft size={15} />
+            </Link>
+          </Button>
+          <h1 className="text-lg font-semibold text-foreground">Add product</h1>
+        </div>
+
+        {/* Product Type */}
+        <div className="bg-card rounded-lg border border-border shadow-sm p-5 space-y-4">
           <div>
-            <label
-              className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5"
-              htmlFor="model-name"
+            <h2 className="text-sm font-semibold text-foreground">Product Type</h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Choose once — this determines the editor and configuration options.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {TYPE_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                onClick={() => setProductType(opt.value)}
+                className={cn(
+                  "flex flex-col items-center gap-2 rounded-lg border-2 p-4 text-center transition-all",
+                  productType === opt.value
+                    ? "border-[var(--primary)] bg-primary/5"
+                    : "border-border hover:border-[var(--primary)]/40 hover:bg-muted/30"
+                )}
+              >
+                <div
+                  className={cn(
+                    "rounded-lg p-2",
+                    productType === opt.value
+                      ? "text-[var(--primary)]"
+                      : "text-muted-foreground"
+                  )}
+                >
+                  {opt.icon}
+                </div>
+                <p
+                  className={cn(
+                    "text-sm font-semibold",
+                    productType === opt.value
+                      ? "text-[var(--primary)]"
+                      : "text-foreground"
+                  )}
+                >
+                  {opt.label}
+                </p>
+                <p className="text-xs text-muted-foreground leading-snug">
+                  {opt.description}
+                </p>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Design Template (required) */}
+        <div className="bg-card rounded-lg border border-border shadow-sm p-5 space-y-4">
+          <div className="flex items-start justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">
+                Design Template <span className="text-destructive">*</span>
+              </h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Every product requires a template that defines tabs, print areas, and layers.
+              </p>
+            </div>
+            <Link
+              href="/design-templates/new"
+              target="_blank"
+              className="flex items-center gap-1 text-xs text-[var(--primary)] hover:underline shrink-0"
             >
-              Model Name
-            </label>
-            <input
-              id="model-name"
-              name="model-name"
-              type="text"
-              placeholder="e.g., Modern Armchair"
-              value={modelName}
-              onChange={(e) => setModelName(e.target.value)}
-              className="form-input block w-full rounded-lg border-slate-300 bg-slate-50 text-slate-900 placeholder:text-slate-400 focus:border-primary focus:ring-primary dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-primary dark:focus:ring-primary h-11 px-4 text-base"
+              <Plus size={11} />
+              New template
+              <ExternalLink size={10} />
+            </Link>
+          </div>
+
+          {templatesLoading ? (
+            <div className="space-y-2">
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-14 rounded-lg" />
+              ))}
+            </div>
+          ) : templates.length === 0 ? (
+            <div className="rounded-lg border-2 border-dashed border-amber-300 bg-amber-50 dark:bg-amber-950/20 p-4">
+              <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400">
+                <AlertCircle size={15} className="shrink-0" />
+                <p className="text-sm">
+                  No active templates found.{" "}
+                  <Link
+                    href="/design-templates/new"
+                    className="font-semibold underline"
+                  >
+                    Create one first
+                  </Link>
+                  .
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              {templates.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  onClick={() => setDesignTemplateId(tpl.id)}
+                  className={cn(
+                    "w-full flex items-center gap-3 rounded-lg border-2 p-3 text-left transition-all",
+                    designTemplateId === tpl.id
+                      ? "border-[var(--primary)] bg-primary/5"
+                      : "border-border hover:border-[var(--primary)]/40 hover:bg-muted/20"
+                  )}
+                >
+                  {/* Thumbnail */}
+                  <div className="size-10 rounded-md border border-border bg-muted flex items-center justify-center shrink-0 overflow-hidden">
+                    {tpl.thumbnailUrl ? (
+                      <img
+                        src={tpl.thumbnailUrl}
+                        alt={tpl.name}
+                        className="size-full object-cover"
+                      />
+                    ) : (
+                      <LayoutTemplate size={16} className="text-muted-foreground" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-foreground truncate">
+                      {tpl.name}
+                    </p>
+                    {tpl.description && (
+                      <p className="text-xs text-muted-foreground truncate">
+                        {tpl.description}
+                      </p>
+                    )}
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {(tpl.tabs ?? []).length} tab
+                      {(tpl.tabs ?? []).length !== 1 ? "s" : ""}
+                    </p>
+                  </div>
+                  {designTemplateId === tpl.id && (
+                    <CheckCircle2
+                      size={16}
+                      className="text-[var(--primary)] shrink-0"
+                    />
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Basic Info */}
+        <div className="bg-card rounded-lg border border-border shadow-sm p-5 space-y-4">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Basic Information</h2>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="name">
+              Product name <span className="text-destructive">*</span>
+            </Label>
+            <Input
+              id="name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={
+                productType === ProductType.TWO_D
+                  ? "e.g. Custom Mug Wrap, Box Label…"
+                  : "e.g. Ceramic Cup, Glass Bottle…"
+              }
+              autoFocus
+              onKeyDown={(e) => e.key === "Enter" && handleCreate()}
             />
           </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-              Model File
-            </label>
-            <div
-              {...getRootProps()}
-              className={`flex flex-col items-center justify-center gap-4 rounded-lg border-2 border-dashed  px-6 py-10 cursor-pointer ${
-                isDragActive
-                  ? "border-primary bg-primary/10"
-                  : "border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50"
-              }`}
-            >
-              <input {...getInputProps()} />
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-200 dark:bg-slate-700">
-                <span className="material-symbols-outlined text-2xl text-slate-500 dark:text-slate-400">
-                  upload_file
-                </span>
-              </div>
-              <div className="text-center">
-                <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                  <span className="text-primary">Click to upload</span> or drag
-                  and drop
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Supports: .glb, .gltf (max. 50MB)
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-        {file && (
-          <div className="flex items-center gap-4 rounded-lg bg-slate-100 dark:bg-slate-800 p-4">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-200 dark:bg-slate-700">
-              <span className="material-symbols-outlined text-2xl text-slate-500 dark:text-slate-400">
-                view_in_ar
+
+          <div className="space-y-1.5">
+            <Label htmlFor="description">
+              Description{" "}
+              <span className="text-muted-foreground text-xs font-normal">
+                (optional)
               </span>
-            </div>
-            <div className="flex-1 overflow-hidden">
-              <p className="truncate text-sm font-medium text-slate-900 dark:text-white">
-                {file.name}
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {Math.round(file.size / 1024)} KB
-              </p>
-            </div>
-            <button
-              onClick={() => setFile(null)}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-200 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white"
-            >
-              <span className="material-symbols-outlined text-xl">close</span>
-            </button>
+            </Label>
+            <Textarea
+              id="description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={3}
+              placeholder="Describe this product…"
+            />
           </div>
-        )}
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-end sm:gap-3 gap-3 pt-4 border-t border-slate-200 dark:border-slate-800 mt-2">
-          <button
-            onClick={() => router.push("/products")}
-            className="flex h-11 items-center justify-center overflow-hidden rounded-lg px-6 bg-slate-200 text-slate-900 text-sm font-semibold leading-normal hover:bg-slate-300 dark:bg-slate-700 dark:text-white dark:hover:bg-slate-600"
-          >
-            <span className="truncate">Cancel</span>
-          </button>
-          <button
-            onClick={handleUpload}
-            disabled={isUploading}
-            className="flex h-11 items-center justify-center overflow-hidden rounded-lg px-6 bg-primary text-white text-sm font-semibold leading-normal hover:bg-primary/90 disabled:opacity-50"
-          >
-            <span className="truncate">
-              {isUploading ? "Uploading..." : "Upload Model"}
-            </span>
-          </button>
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <Button variant="outline" asChild>
+              <Link href="/products">Cancel</Link>
+            </Button>
+            <Button
+              onClick={handleCreate}
+              disabled={saving || !name.trim() || !designTemplateId}
+              className="bg-[var(--primary)] text-white hover:bg-[#006e52]"
+            >
+              <Plus size={14} className="mr-1.5" />
+              {saving ? "Creating…" : "Create product"}
+            </Button>
+          </div>
         </div>
       </div>
-    </div>
+    </AppShell>
   );
 }
